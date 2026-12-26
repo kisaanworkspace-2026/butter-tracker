@@ -1,16 +1,15 @@
 # Roadmap
 
-## v7 (current, 2026-12-26)
-- App name: Kisaan Butter Tracker Shepparton
-- Compact production calendar, compact Products filter bar
-- Use By date uses the app's date picker
-- Running total removed; "Units per batch" shown
-- What's New panel (once per version, reopen with ?)
-- Layout: css/, js/, assets/, apps-script/ folders
+## v7.1.0 (2026-12-26)
+- Clear connection message (config.js / Apps Script access)
+- Products: one-line filters, compact cards, Volume (kg), Excel export
+- Plan page: calendar right, list left (computer)
+- Stock: tidier lots section
+- Got It refreshes the app
 
 ## Open decisions
-- Batch kg: per plan, or taken from Settings? (decides the butter-used calculation)
+- Batch kg: per plan, or from Settings?
+- Volume (kg): currently litres × units (as requested). Ghee is about 0.91 kg per litre; apply that?
 
 ## Next
-- Test on a phone and against the live Sheet
-- Share the sales dashboard's index.html to make the What's New panel identical
+- Test on a phone and live Sheet

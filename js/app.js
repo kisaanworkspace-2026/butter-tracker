@@ -5,19 +5,26 @@ var LOGO_FULL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAWgAAADtCAYAAACS7
 /* ========= tiny helpers ========= */
 var $ = function (s) { return document.querySelector(s); };
 var S = null, tab = 'home', busy = false, me = '', showPast = false;
-var WHATS_NEW = { v: '2026-12-27', items: [
-  'Use By date uses the same calendar as the rest of the app.',
-  'Each fill size on a production day has its own batch no., use-by date, units and samples.',
-  'Production calendar on the Plan page: made days, planned days, and crossed-out no-ghee days. Tap a day to open it.',
-  'Products page: 7D / 30D / 90D / MTD / All, custom dates and a fill-size filter, with butter used per day.',
-  'Dark and light mode switch in the header.',
-  'Plan notes shown on each card.'
+var WHATS_NEW = { v: '7.1.0', items: [
+  'Clear message when the server address in js/config.js is missing or wrong.',
+  'Products: filters on one line, compact fill-size cards.',
+  'Products: Volume (kg) column next to samples; cleaner day-by-day table.',
+  'Export the day-by-day report to Excel.',
+  'Plan page: calendar on the right, production list on the left (computer).',
+  'Stock: recent lots tidied into a compact grid.',
+  'Got It refreshes the app to the latest version.'
 ] };
 function showWhatsNew(force){
   if (!force && lsGet('bt_whatsnew') === WHATS_NEW.v) return;
   lsSet('bt_whatsnew', WHATS_NEW.v);
   openModal("What's New", '<p style="margin:0 0 10px;color:var(--muted)">Updated ' + WHATS_NEW.v + '</p><ul style="padding-left:18px;margin:0;line-height:1.55">' + WHATS_NEW.items.map(function(x){ return '<li style="margin-bottom:6px">' + esc(x) + '</li>'; }).join('') + '</ul>',
-    '<button class="btn block" data-a="close">Got It</button>');
+    '<button class="btn block" data-a="hardrefresh">Got It · Refresh App</button>');
+}
+function hardRefresh(){
+  var jobs = [];
+  if ('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){ return Promise.all(rs.map(function(r){ return r.unregister(); })); }));
+  if (window.caches) jobs.push(caches.keys().then(function(ks){ return Promise.all(ks.map(function(k){ return caches.delete(k); })); }));
+  Promise.all(jobs).catch(function(){}).then(function(){ location.reload(); });
 }
 document.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('#whatsnew')) showWhatsNew(true); });
 function isDarkNow(){ var t = document.documentElement.getAttribute('data-theme'); return t ? t === 'dark' : !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); }
@@ -81,7 +88,7 @@ function api(fn){
       r[fn].apply(r, a);
     });
   }
-  if (!API_URL) return Promise.reject(new Error('Not connected: set apiUrl in config.js (see SETUP.md)'));
+  if (!/^https:\/\/script\.google\.com\/(a\/[^\/]+\/)?macros\/s\/[^\/]+\/exec$/.test(API_URL)) return Promise.reject(new Error('Server address not set. Put your Apps Script /exec URL in js/config.js.'));
   return callApi(fn, a).catch(function(e){
     if (e.code !== 'PIN') throw e;
     return askPin(e.message).then(function(){ return callApi(fn, a); });
@@ -90,7 +97,8 @@ function api(fn){
 function callApi(fn, a){
   return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ fn: fn, args: a, pin: lsGet('bt_pin') }), redirect: 'follow' })
-    .then(function(r){ return r.json(); })
+    .then(function(r){ return r.text(); })
+    .then(function(t){ var j; try { j = JSON.parse(t); } catch (e) { throw new Error('The app could not reach the server. Check js/config.js has your current /exec URL and that the Apps Script web app access is set to Anyone.'); } return j; })
     .then(function(j){ if (!j.ok) { var e = new Error(j.error || 'Server error'); e.code = j.code || ''; throw e; } return j.data; });
 }
 /* Staff access screen: shown on first use and after a wrong PIN. Resolves when a PIN is saved. */
@@ -270,44 +278,67 @@ function prRange(){
 }
 function fullDate(s){ return s ? pd(s).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '—'; }
 var PCOL = ['#3d9a58', '#d98a63', '#5b8def', '#e8b155', '#b07cc6', '#4ec3c3', '#f2877c'];
+var EXP = [];
+function litres(s){ return parseFloat(String(s).replace(/[^0-9.]/g, '')) || 0; }
 function vProducts(){
   var R = prRange(), all = S.products || [], sizes = S.settings.fillSizes || [];
-  var run = {}, runAt = {};
-  all.forEach(function(x){ run[x.size] = (run[x.size] || 0) + x.units; runAt[x.date + '|' + x.size] = run[x.size]; });
   var inRange = function(x){ return (!R.from || x.date >= R.from) && x.date <= R.to; };
   var rows = all.filter(function(x){ return inRange(x) && (PF.size === 'All' || x.size === PF.size); });
-  var days = {}, plans = {}, units = 0, samples = 0, butter = 0;
-  rows.forEach(function(x){ days[x.date] = 1; plans[x.planId] = 1; units += x.units; samples += x.samples; });
+  var days = {}, units = 0, samples = 0, butter = 0;
+  rows.forEach(function(x){ days[x.date] = 1; units += x.units; samples += x.samples; });
   Object.keys(days).forEach(function(d){ butter += (S.butterByDay || {})[d] || 0; });
   var chip = function(v, l){ return '<button class="chip' + (PF.r === v ? ' on' : '') + '" data-a="pr" data-v="' + v + '">' + l + '</button>'; };
-  var h = '<div class="card pfbar"><div class="chips pfp">' + chip('7D', '7D') + chip('30D', '30D') + chip('90D', '90D') + chip('MTD', 'MTD') + chip('All', 'All') + '</div>' +
-    '<div class="pfrow"><label class="pfl">From<input type="date" id="pf_from" value="' + (PF.r === 'Custom' ? PF.from : R.from) + '"></label><label class="pfl">To<input type="date" id="pf_to" value="' + (PF.r === 'Custom' ? PF.to : R.to) + '"></label>' +
+  var h = '<div class="card pfbar"><div class="pfline">' + chip('7D', '7D') + chip('30D', '30D') + chip('90D', '90D') + chip('MTD', 'MTD') + chip('All', 'All') +
+    '<label class="pfl">From<input type="date" id="pf_from" value="' + (PF.r === 'Custom' ? PF.from : R.from) + '"></label>' +
+    '<label class="pfl">To<input type="date" id="pf_to" value="' + (PF.r === 'Custom' ? PF.to : R.to) + '"></label>' +
     '<label class="pfl">Fill size<select id="pf_size">' + ['All'].concat(sizes).map(function(s){ return '<option value="' + esc(s) + '"' + (PF.size === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label></div></div>';
   var kpi = function(l, v){ return '<div class="card kpi"><div class="l">' + l + '</div><div class="v">' + v + '</div></div>'; };
   h += '<div class="kpis" style="margin-top:12px">' + kpi('Days Produced', Object.keys(days).length) + kpi('Butter Used', kg(butter) + '<small>kg</small>') + kpi('Units Made', kg(units)) + kpi('Samples Kept', samples) + '</div>';
-  // one card per fill size
-  h += '<div class="sec"><h2>By Fill Size</h2></div><div class="grid2">';
+  h += '<div class="sec"><h2>By Fill Size</h2></div><div class="pcards">';
   sizes.forEach(function(s){
-    var mine = rows.filter(function(x){ return x.size === s; }), u = 0, b = {}, sm = 0, rt = 0;
+    var mine = rows.filter(function(x){ return x.size === s; }), u = 0, b = {}, sm = 0;
     mine.forEach(function(x){ u += x.units; b[x.planId] = 1; sm += x.samples; });
-    h += '<div class="pcard"><div style="font-weight:800;font-size:16px">' + esc(s) + '</div><div style="display:flex;justify-content:space-between;margin-top:8px"><span class="muted small">Units in range</span><b>' + kg(u) + '</b></div><div style="display:flex;justify-content:space-between"><span class="muted small">Batches</span><b>' + Object.keys(b).length + '</b></div><div style="display:flex;justify-content:space-between"><span class="muted small">Samples</span><b>' + sm + '</b></div><div style="display:flex;justify-content:space-between;margin-top:6px;border-top:1px solid var(--line);padding-top:6px"><span class="muted small">Units per batch</span><b>' + kg(Object.keys(b).length ? u / Object.keys(b).length : 0) + '</b></div></div>';
+    var nb = Object.keys(b).length, per = nb ? kg(u / nb) : '0', v = litres(s) * u;
+    h += '<div class="pcard"><div class="pc-h"><b>' + esc(s) + '</b><span class="muted small">' + nb + ' batch' + (nb === 1 ? '' : 'es') + '</span></div>' +
+      '<div class="pc-v">' + kg(u) + '<small>units</small></div>' +
+      '<div class="pc-f"><span>' + sm + ' samples</span><span>' + per + ' / batch</span><span>' + kg(v) + ' kg</span></div></div>';
   });
   h += '</div>';
-  // day by day table
-  h += '<div class="sec"><h2>Day By Day</h2><span class="muted small">Newest first</span></div>';
+  h += '<div class="sec"><h2>Day By Day</h2><button class="btn sec2 xlsbtn" data-a="xls">Export Excel</button></div>';
+  EXP = [];
   if (!rows.length) return h + '<div class="card empty">No production in this range. Mark a plan Done to see it here.</div>';
   var sorted = rows.slice().sort(function(a, b){ return b.date.localeCompare(a.date) || sizes.indexOf(a.size) - sizes.indexOf(b.size); });
-  var count = {}; sorted.forEach(function(x){ count[x.date] = (count[x.date] || 0) + 1; });
   var seen = {};
-  h += '<div class="card" style="padding:0;overflow:auto"><table class="ptab"><thead><tr><th>Fill Size</th><th>Date</th><th>Batch No.</th><th>Use By</th><th>Units</th><th>Samples</th><th>Butter Used (kg)</th></tr></thead><tbody>';
+  h += '<div class="card tblwrap"><table class="ptab"><thead><tr><th>Fill Size</th><th>Date</th><th>Batch No.</th><th>Use By</th><th class="num">Units</th><th class="num">Samples</th><th class="num">Volume (kg)</th><th class="num">Butter Used (kg)</th></tr></thead><tbody>';
   sorted.forEach(function(x){
     var first = !seen[x.date]; seen[x.date] = true;
-    var span2 = count[x.date] > 1 ? ' rowspan="' + count[x.date] + '"' : '';
-    h += '<tr><td><b>' + esc(x.size) + '</b></td>' + (first ? '<td' + span2 + '><b>' + fullDate(x.date) + '</b></td>' : '') +
-      '<td>' + (x.batchNo ? esc(x.batchNo) : '—') + '</td><td>' + (x.useBy ? fullDate(x.useBy) : '—') + '</td><td>' + kg(x.units) + '</td><td>' + x.samples + '</td>' +
-      (first ? '<td' + span2 + '>' + kg((S.butterByDay || {})[x.date] || 0) + '</td>' : '') + '</tr>';
+    var vol = litres(x.size) * x.units, bu = first ? ((S.butterByDay || {})[x.date] || 0) : null;
+    EXP.push({ size: x.size, date: x.date, batchNo: x.batchNo || '', useBy: x.useBy || '', units: x.units, samples: x.samples, vol: vol, butter: bu });
+    h += '<tr class="' + (first ? 'grp' : '') + '"><td><b>' + esc(x.size) + '</b></td><td>' + fullDate(x.date) + '</td><td>' + (x.batchNo ? esc(x.batchNo) : '—') + '</td><td>' + (x.useBy ? fullDate(x.useBy) : '—') + '</td>' +
+      '<td class="num">' + kg(x.units) + '</td><td class="num">' + x.samples + '</td><td class="num">' + kg(vol) + '</td><td class="num"><b>' + (first ? kg(bu) : '') + '</b></td></tr>';
   });
   return h + '</tbody></table></div>';
+}
+function exportDayXls(){
+  if (!EXP.length) { toast('Nothing to export for this range', true); return; }
+  var cols = [['Fill Size', 'size'], ['Date', 'date'], ['Batch No.', 'batchNo'], ['Use By', 'useBy'], ['Units', 'units'], ['Samples', 'samples'], ['Volume (kg)', 'vol'], ['Butter Used (kg)', 'butter']];
+  var rowsH = EXP.map(function(r){
+    return '<tr>' + cols.map(function(c){
+      var k = c[1], v = r[k];
+      if (k === 'date' || k === 'useBy') v = v ? fullDate(v) : '';
+      if (k === 'vol') v = Math.round(v * 10) / 10;
+      if (v == null) v = '';
+      return '<td' + (typeof v === 'number' ? ' x:num' : '') + '>' + esc(v) + '</td>';
+    }).join('') + '</tr>';
+  }).join('');
+  var head = '<tr>' + cols.map(function(c){ return '<th>' + esc(c[0]) + '</th>'; }).join('') + '</tr>';
+  var html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Day by Day</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--></head><body><table border="1">' + head + rowsH + '</table></body></html>';
+  var blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+  var url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = 'kisaan-day-by-day-' + S.today + '.xls';
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 1500);
+  toast('Excel file downloaded');
 }
 function weekStrip(pr){
   var m = monday(S.today), h = '<div class="wk">';
@@ -387,7 +418,10 @@ function vStock(){
   var h = '<div class="grid2">' + S.stock.map(function(t){ return stockCard(t, pr); }).join('') + '</div><div style="margin-top:12px"><button class="btn sec2 block" data-a="adjust">' + ic('scale', 18) + 'Stock In / Out / Stock-Take</button></div>';
   var lots = S.receipts.filter(function(r){ return r.kgReceived !== '' && r.batchNos; }).slice(0, 10);
   h += '<div class="cols" style="margin-top:4px"><div><div class="sec"><h2>Recent Lots &amp; Batch Numbers</h2></div>';
-  h += lots.length ? '<div class="list">' + lots.map(function(r){ return '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(r.supplier) + ' · ' + kg(r.kgReceived) + ' kg</b><span class="muted small">' + dShort(r.deliveryDate) + ' · PO ' + esc(r.po) + '</span></div><div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + r.batchNos.split(/[,;\n]+/).filter(function(x){ return x.trim(); }).map(function(b){ return '<span class="tag b">' + esc(b.trim()) + '</span>'; }).join('') + '</div></div>'; }).join('') + '</div>' : '<div class="card empty">No lots with batch numbers yet.</div>';
+  h += lots.length ? '<div class="lotgrid">' + lots.map(function(r){
+    var tags = r.batchNos.split(/[,;\n]+/).map(function(x){ return x.trim(); }).filter(Boolean).map(function(b){ return '<span class="tag b">' + esc(b) + '</span>'; }).join('');
+    return '<div class="card lotc"><div class="lh"><b>' + esc(r.supplier) + ' · ' + kg(r.kgReceived) + ' kg</b><span class="muted small">' + dShort(r.deliveryDate) + ' · PO ' + esc(r.po) + '</span></div><div class="lt">' + tags + '</div></div>';
+  }).join('') + '</div>' : '<div class="card empty">No lots received yet.</div>';
   h += '</div><div><div class="sec"><h2>Stock Movements</h2><span class="muted small">Tap an entry to view or edit</span></div><div class="list mvlist">' + S.movements.slice(0, 30).map(moveRow).join('') + '</div></div></div>';
   return h;
 }
@@ -409,19 +443,19 @@ function vCal(){
   return h + '</div><div class="hint">Green = made · outline = planned · crossed = no ghee · tap a day to open it</div></div>';
 }
 function vPlan(){
-  var pr = projection();
-  var h = vCal() + '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px"><button class="btn sec2" data-a="past">' + (showPast ? 'Hide Earlier Days' : 'Show Earlier Days') + '</button></div>';
-  S.types.forEach(function(t){ if (pr.short[t]) h += '<div class="alert bad" style="margin-top:10px">' + ic('warn') + '<div><b>' + esc(t) + '</b> short from ' + dLong(pr.short[t].date) + ' (about ' + kg(pr.short[t].kg) + ' kg).</div></div>'; });
+  var pr = projection(), L = '';
+  S.types.forEach(function(t){ if (pr.short[t]) L += '<div class="alert bad" style="margin-top:10px">' + ic('warn') + '<div><b>' + esc(t) + '</b> short from ' + dLong(pr.short[t].date) + ' (about ' + kg(pr.short[t].kg) + ' kg).</div></div>'; });
   var from = showPast ? '0000' : addDays(S.today, -3), list = S.plan.filter(function(p){ return p.date >= from; });
-  if (!list.length) return h + '<div class="card empty" style="margin-top:14px">No days planned yet.</div>';
+  if (!list.length) L += '<div class="card empty" style="margin-top:14px">No days planned yet.</div>';
   var cur = '', cm = monday(S.today);
   list.forEach(function(p){
     var m = monday(p.date);
-    if (m !== cur) { cur = m; h += '<div class="wkh">' + (m === cm ? 'This Week' : m === addDays(cm, 7) ? 'Next Week' : m === addDays(cm, -7) ? 'Last Week' : 'Week of ' + dShort(m)) + ' · ' + dShort(m) + ' – ' + dShort(addDays(m, 6)) + '</div><div class="list">'; }
-    h += planItem(p, pr);
-    var nx = list[list.indexOf(p) + 1]; if (!nx || monday(nx.date) !== m) h += '</div>';
+    if (m !== cur) { cur = m; L += '<div class="wkh">' + (m === cm ? 'This Week' : m === addDays(cm, 7) ? 'Next Week' : m === addDays(cm, -7) ? 'Last Week' : 'Week of ' + dShort(m)) + ' · ' + dShort(m) + ' – ' + dShort(addDays(m, 6)) + '</div><div class="list">'; }
+    L += planItem(p, pr);
+    var nx = list[list.indexOf(p) + 1]; if (!nx || monday(nx.date) !== m) L += '</div>';
   });
-  return h;
+  var side = vCal() + '<button class="btn sec2 block planbtn" data-a="past">' + (showPast ? 'Hide Earlier Days' : 'Show Earlier Days') + '</button>';
+  return '<div class="planlay"><div class="planlist">' + L + '</div><aside class="planside">' + side + '</aside></div>';
 }
 
 /* ========= modal + forms ========= */
@@ -795,6 +829,8 @@ document.addEventListener('click', function(e){
   if (a === 'calday') { var pl = S.plan.filter(function(x){ return x.date === D.d; })[0]; if (pl) openPlan(pl.id); else openPlan(null, D.d); return; }
   if (a === 'pr') { PF.r = D.v; PF.from = ''; PF.to = ''; render(); return; }
   if (a === 'prsize') { PF.size = D.v; render(); return; }
+  if (a === 'hardrefresh') { hardRefresh(); return; }
+  if (a === 'xls') { exportDayXls(); return; }
   if (a === 'close') closeModal();
   else if (a === 'newreceipt') openReceipt();
   else if (a === 'receipt') openReceipt(D.id);
