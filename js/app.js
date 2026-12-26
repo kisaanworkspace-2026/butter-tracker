@@ -5,13 +5,16 @@ var LOGO_FULL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAWgAAADtCAYAAACS7
 /* ========= tiny helpers ========= */
 var $ = function (s) { return document.querySelector(s); };
 var S = null, tab = 'home', busy = false, me = '', showPast = false;
-var WHATS_NEW = { v: '7.1.0', items: [
+var APP_VERSION = '7.2.0';   // must match version.json on every release
+var WHATS_NEW = { v: APP_VERSION, items: [
   'Clear message when the server address in js/config.js is missing or wrong.',
   'Products: filters on one line, compact fill-size cards.',
   'Products: Volume (kg) column next to samples; cleaner day-by-day table.',
   'Export the day-by-day report to Excel.',
   'Plan page: calendar on the right, production list on the left (computer).',
   'Stock: recent lots tidied into a compact grid.',
+  'New versions pop up automatically so no update is missed.',
+  'Plan: batch records shown as tabs; choosing No Ghee clears the fill date and fill sizes.',
   'Got It refreshes the app to the latest version.'
 ] };
 function showWhatsNew(force){
@@ -20,6 +23,21 @@ function showWhatsNew(force){
   openModal("What's New", '<p style="margin:0 0 10px;color:var(--muted)">Updated ' + WHATS_NEW.v + '</p><ul style="padding-left:18px;margin:0;line-height:1.55">' + WHATS_NEW.items.map(function(x){ return '<li style="margin-bottom:6px">' + esc(x) + '</li>'; }).join('') + '</ul>',
     '<button class="btn block" data-a="hardrefresh">Got It · Refresh App</button>');
 }
+/* Automatic update check: compares the running version with version.json on the server. */
+function checkForUpdate(){
+  if (!navigator.onLine || modalOpen || document.hidden) return;
+  fetch('version.json?ts=' + Date.now(), { cache: 'no-store' })
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(j){
+      if (!j || !j.version || j.version === APP_VERSION || modalOpen) return;
+      openModal('Update Available', '<p style="margin:0 0 10px;line-height:1.5">Version <b>' + esc(j.version) + '</b> is ready. Update now so you do not miss the changes.</p>',
+        '<button class="btn block" data-a="hardrefresh">Update Now</button>');
+    }).catch(function(){});
+}
+document.addEventListener('visibilitychange', function(){ if (!document.hidden) checkForUpdate(); });
+window.addEventListener('online', checkForUpdate);
+setInterval(checkForUpdate, 15 * 60 * 1000);
+setTimeout(checkForUpdate, 4000);
 function hardRefresh(){
   var jobs = [];
   if ('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){ return Promise.all(rs.map(function(r){ return r.unregister(); })); }));
@@ -597,9 +615,10 @@ function openPlan(id, date){
     '<label class="f">Butter Sources</label><div class="pills">' + S.types.map(function(s){ return '<label class="pill"><input type="checkbox" class="p_src" value="' + s + '"' + (src.indexOf(s.toLowerCase()) >= 0 ? ' checked' : '') + '><span>' + s + '</span></label>'; }).join('') + '</div>' +
     '<div id="p_bl"' + (S.types.length > 1 ? '' : ' class="hide"') + '>' + splitHtml + '</div><div class="hint" id="p_use"></div>' +
     '<div class="two"><div><label class="f">Operator</label><select id="p_op">' + selOpts(st.staff, p.operator, '—') + '</select></div><div><label class="f">Assistant</label><select id="p_as">' + selOpts(st.staff, p.assistant, '—') + '</select></div></div></div>' +
+    '<div id="p_fill">' +
     '<label class="f">Fill: Batch Made On</label>' + dateField('p_fo', p.fillOf || (p._new ? suggestFill(p.date) : ''), { title: 'Which Batch Is Being Filled?', long: true, empty: 'None', clear: true, marks: planMarks, start: function(){ return val('p_d'); }, onUser: function(){ auto = false; } }) +
     '<label class="f">Fill Sizes (Tap Each One Used)</label><div class="pills">' + st.fillSizes.map(function(x){ return '<label class="pill"><input type="checkbox" class="p_fs" value="' + esc(x) + '"' + ((p.fillSize || '').split(/\s*,\s*/).indexOf(x) >= 0 ? ' checked' : '') + '><span>' + esc(x) + '</span></label>'; }).join('') + '</div>' +
-    '<div id="prodRows"></div>' +
+    '<div id="prodRows"></div></div>' +
     '<label class="f">Notes</label><input type="text" id="p_nt" value="' + esc(p.notes) + '" placeholder="Optional">';
   openModal(id ? 'Edit Day' : 'Plan a Day', body,
     '<button class="btn block" id="p_save" data-busy="Saving Plan…">Save</button>' + (id && p.status === 'Planned' ? '<button class="btn okb block" id="p_done" data-busy="Updating Stock…">' + ic('check', 18) + 'Save &amp; Mark Done (Deduct Stock)</button>' : '') + (id ? '<button class="btn danger block" id="p_del" data-busy="Deleting…">' + ic('trash', 18) + 'Delete This Day</button>' : ''));
@@ -610,21 +629,38 @@ function openPlan(id, date){
   (p.prods || []).forEach(function(x){ PRV[x.size] = { batchNo: x.batchNo, useBy: x.useBy, units: x.units, samples: x.samples }; });
   var sizesNow = function(){ return Array.prototype.map.call(document.querySelectorAll('.p_fs:checked'), function(x){ return x.value; }); };
   var prodVals = function(){ return Array.prototype.map.call(document.querySelectorAll('#prodRows .pr'), function(el){ return { size: el.dataset.s, batchNo: el.querySelector('.pr_bn').value, useBy: el.querySelector('input[type=hidden]').value, units: el.querySelector('.pr_un').value, samples: el.querySelector('.pr_sm').value }; }); };
+  var actSize = null;
   var renderProds = function(){
     var sizes = sizesNow(), key = sizes.join('|'), host = $('#prodRows');
     if (!host || key === prodKey) return;
     prodVals().forEach(function(x){ PRV[x.size] = x; });
     prodKey = key;
-    if (!sizes.length) { host.innerHTML = ''; return; }
-    host.innerHTML = '<label class="f">Batch Record For Each Fill Size</label>' + sizes.map(function(s){
-      var v = PRV[s] || {}, e = function(x){ return x === '' || x == null ? '' : esc(x); };
-      return '<div class="pr" data-s="' + esc(s) + '"><div class="prh">' + esc(s) + '</div><div class="two"><div><label class="f">Batch No.</label><input type="text" class="pr_bn" value="' + e(v.batchNo) + '" placeholder="e.g. 241"></div><div><label class="f">Use By</label>' + dateField('pu_' + sizes.indexOf(s), v.useBy || '', { title: 'Use By Date', long: true, empty: 'None', clear: true }) + '</div></div><div class="two"><div><label class="f">Units Made</label><input type="number" class="pr_un" inputmode="numeric" min="0" value="' + e(v.units) + '"></div><div><label class="f">Samples (Buckets)</label><input type="number" class="pr_sm" inputmode="numeric" min="0" value="' + e(v.samples) + '"></div></div></div>';
-    }).join('');
+    if (!sizes.length) { host.innerHTML = ''; actSize = null; return; }
+    if (sizes.indexOf(actSize) < 0) actSize = sizes[0];
+    var e = function(x){ return x === '' || x == null ? '' : esc(x); };
+    host.innerHTML = '<label class="f">Batch Record For Each Fill Size</label>' +
+      '<div class="ptabs" role="tablist">' + sizes.map(function(s){ return '<button type="button" role="tab" data-tab-size="' + esc(s) + '" class="' + (s === actSize ? 'on' : '') + '">' + esc(s) + '</button>'; }).join('') + '</div>' +
+      sizes.map(function(s, i){
+        var v = PRV[s] || {};
+        return '<div class="pr' + (s === actSize ? '' : ' hide') + '" data-s="' + esc(s) + '"><div class="two"><div><label class="f">Batch No.</label><input type="text" class="pr_bn" value="' + e(v.batchNo) + '" placeholder="e.g. 241"></div><div><label class="f">Use By</label>' + dateField('pu_' + i, v.useBy || '', { title: 'Use By Date', long: true, empty: 'None', clear: true }) + '</div></div><div class="two"><div><label class="f">Units Made</label><input type="number" class="pr_un" inputmode="numeric" min="0" value="' + e(v.units) + '"></div><div><label class="f">Samples (Buckets)</label><input type="number" class="pr_sm" inputmode="numeric" min="0" value="' + e(v.samples) + '"></div></div></div>';
+      }).join('');
+    host.onclick = function(ev){
+      var b = ev.target.closest && ev.target.closest('[data-tab-size]'); if (!b) return;
+      actSize = b.dataset.tabSize;
+      host.querySelectorAll('[data-tab-size]').forEach(function(t){ t.classList.toggle('on', t.dataset.tabSize === actSize); });
+      host.querySelectorAll('.pr').forEach(function(pn){ pn.classList.toggle('hide', pn.dataset.s !== actSize); });
+    };
     sizes.forEach(function(s, i){ paintDF('pu_' + i); });
   };
   var upd = function(){
+    var status = rv('p_s'), nog = status === 'No ghee';
+    if (nog) {
+      if (val('p_fo')) { $('#p_fo').value = ''; paintDF('p_fo'); }
+      document.querySelectorAll('.p_fs').forEach(function(x){ x.checked = false; });
+    }
+    $('#p_fill').classList.toggle('hide', nog);
     renderProds();
-    var status = rv('p_s'); $('#p_run').classList.toggle('hide', status === 'No ghee');
+    $('#p_run').classList.toggle('hide', nog);
     var s = sources(), both = s.length > 1, tl = S.types, pc = {}, total = 0;
     $('#p_bl').classList.toggle('hide', !both);
     if (tl.length === 2) {

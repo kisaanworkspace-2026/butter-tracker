@@ -1,15 +1,11 @@
 # Roadmap
 
-## v7.1.0 (2026-12-26)
-- Clear connection message (config.js / Apps Script access)
-- Products: one-line filters, compact cards, Volume (kg), Excel export
-- Plan page: calendar right, list left (computer)
-- Stock: tidier lots section
+## v7.2.0 (2026-12-26)
+- Automatic update popup (Update Now) when a new version is released
+- Batch records as tabs per fill size
+- No Ghee clears fill date and fill sizes
 - Got It refreshes the app
 
 ## Open decisions
-- Batch kg: per plan, or from Settings?
-- Volume (kg): currently litres × units (as requested). Ghee is about 0.91 kg per litre; apply that?
-
-## Next
-- Test on a phone and live Sheet
+- Batch kg: per plan or from Settings?
+- Volume (kg): litres × units now; apply ghee density 0.91 kg/L?
