@@ -28,11 +28,17 @@
   --font:Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
 }
 @media (prefers-color-scheme: dark){
-  :root{--bg:#0d1310; --surface:#151c18; --surface2:#1a221d; --ink:#eef3ee; --ink2:#c9d3cc; --muted:#92a097; --line:#26302a; --line2:#34413a;
+  :root:not([data-theme="light"]){--bg:#0d1310; --surface:#151c18; --surface2:#1a221d; --ink:#eef3ee; --ink2:#c9d3cc; --muted:#92a097; --line:#26302a; --line2:#34413a;
   --brand:#3d9a58; --brand2:#4aad66; --brand-ink:#08120b; --brand-soft:#16291c; --brown:#d98a63; --brown-soft:#2b1a12;
   --ok:#5fc283; --ok-soft:#14301f; --bad:#f2877c; --bad-soft:#35191a; --warn:#e8b155; --warn-soft:#33260e;
   --sh1:none; --sh2:none; --sh3:0 20px 50px rgba(0,0,0,.6)}
 }
+:root[data-theme="dark"]{--bg:#0d1310; --surface:#151c18; --surface2:#1a221d; --ink:#eef3ee; --ink2:#c9d3cc; --muted:#92a097; --line:#26302a; --line2:#34413a;
+  --brand:#3d9a58; --brand2:#4aad66; --brand-ink:#08120b; --brand-soft:#16291c; --brown:#d98a63; --brown-soft:#2b1a12;
+  --ok:#5fc283; --ok-soft:#14301f; --bad:#f2877c; --bad-soft:#35191a; --warn:#e8b155; --warn-soft:#33260e;
+  --sh1:none; --sh2:none; --sh3:0 20px 50px rgba(0,0,0,.6)}
+:root[data-theme="light"]{color-scheme:light}
+:root[data-theme="dark"]{color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--font);font-feature-settings:"tnum" 1,"cv11" 1;-webkit-font-smoothing:antialiased}
@@ -274,6 +280,19 @@ h1,h2,h3,.btn,.chip,.link,.pill,.seg,.f,.sec h2,.wkh,.wor,.calh b{text-transform
 .gerr{min-height:22px;color:var(--bad);font-size:14px;margin:12px 0 4px;font-weight:600}
 .gfoot{color:var(--muted);font-size:12.5px;margin:18px 0 0}
 #pin_ok{margin-top:6px}
+
+/* v5: sticky section headers, scrollable movements, bigger stock cards, floating + button, products table */
+.sec,.wkh{position:sticky;top:var(--toph,60px);z-index:5;background:var(--bg);padding-top:8px}
+.mvlist{max-height:62vh;overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:var(--r);padding:6px 10px;background:var(--surface)}
+.grid2 .stk{padding:20px}
+.stk .big{font-size:46px}
+.stk .name{font-size:16px}
+.stk .foot{font-size:14px}
+.fab{position:fixed;right:18px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:31;height:56px;padding:0 22px;border-radius:28px;border:0;background:var(--brand);color:var(--brand-ink);font-weight:800;font-size:15px;display:none;align-items:center;gap:8px;box-shadow:0 10px 26px rgba(0,0,0,.28);cursor:pointer}
+.fab.show{display:flex}
+.ptab{width:100%;border-collapse:collapse;font-size:14px;min-width:720px}
+.ptab th,.ptab td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.ptab th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 </style>
 </head>
 <body>
@@ -290,12 +309,14 @@ h1,h2,h3,.btn,.chip,.link,.pill,.seg,.f,.sec h2,.wkh,.wor,.calh b{text-transform
       <div class="ttl" id="ttl">Butter Tracker<small>Shepparton</small></div>
       <div class="sync" id="live" role="button" aria-label="Refresh" title="Refresh"><span class="dot spin"></span><span class="txt" id="liveTxt">Loading…</span></div>
       <button class="iconbtn" id="snap" aria-label="Take Screenshot" title="Screenshot"></button>
+      <button class="iconbtn" id="theme" aria-label="Dark or light mode" title="Dark or light mode">☾</button>
       <button class="av" id="who" aria-label="Switch User">?</button>
     </header>
     <main id="view"><div class="skel" style="height:150px"></div><div class="skel"></div><div class="skel"></div></main>
   </div>
 </div>
 <nav id="tabs"></nav>
+<button class="fab" id="fab" data-a="newplan">+ Plan A Day</button>
 <div id="modal" class="overlay hide"><div class="sheet" id="sheet"></div></div>
 <div id="cal" class="overlay hide"><div class="calbox" id="calbox"></div></div>
 <div id="welcome" class="hide"></div>
@@ -310,6 +331,10 @@ var LOGO_FULL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAWgAAADtCAYAAACS7
 /* ========= tiny helpers ========= */
 var $ = function (s) { return document.querySelector(s); };
 var S = null, tab = 'home', busy = false, me = '', showPast = false;
+function isDarkNow(){ var t = document.documentElement.getAttribute('data-theme'); return t ? t === 'dark' : !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); }
+function applyTheme(){ var t = lsGet('bt_theme'); document.documentElement.setAttribute('data-theme', t === 'dark' || t === 'light' ? t : ''); var b = document.getElementById('theme'); if (b) b.textContent = isDarkNow() ? '☀' : '☾'; }
+document.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('#theme')) { lsSet('bt_theme', isDarkNow() ? 'light' : 'dark'); applyTheme(); } });
+applyTheme();
 function lsGet(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } }
 function lsSet(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -354,8 +379,8 @@ var ICONS = {
 };
 function ic(n, s){ return '<svg class="ic" viewBox="0 0 24 24"' + (s ? ' style="width:' + s + 'px;height:' + s + 'px"' : '') + '>' + (ICONS[n]||'') + '</svg>'; }
 
-var TABS = [['home','Home','home'],['receive','Receive','download'],['stock','Stock','box'],['plan','Plan','cal']];
-var TITLES = { home:'Overview', receive:'Receive Butter', stock:'Stock', plan:'Production Plan' };
+var TABS = [['home','Home','home'],['receive','Receive','download'],['stock','Stock','box'],['plan','Plan','cal'],['products','Products','jar']];
+var TITLES = { home:'Overview', receive:'Receive Butter', stock:'Stock', plan:'Production Plan', products:'Products' };
 
 /* ========= api ========= */
 function api(fn){
@@ -506,29 +531,60 @@ function chrome(){
   document.querySelectorAll('[data-tab]').forEach(function(b){ b.classList.toggle('on', b.dataset.tab === tab); });
   var w = $('#who'); w.textContent = me ? initials(me) : '?'; w.style.background = me ? avc(me) : 'var(--muted)';
   $('#sideuser').innerHTML = (me ? avatar(me) : '') + '<span style="flex:1;min-width:0"><b style="display:block;font-size:14px">' + esc(me || 'Choose User') + '</b><span style="font-size:12px;color:var(--muted)">Switch User</span></span>';
+  $('#fab').classList.toggle('show', tab === 'plan');
+  document.documentElement.style.setProperty('--toph', $('#top').offsetHeight + 'px');
   $('#ttl').innerHTML = matchMedia('(min-width:900px)').matches ? TITLES[tab] : 'Butter Tracker<small>Shepparton</small>';
 }
 function render(){
   if (!S) return;
   chrome();
-  $('#view').innerHTML = ({ home: vHome, receive: vReceive, stock: vStock, plan: vPlan })[tab]();
+  $('#view').innerHTML = ({ home: vHome, receive: vReceive, stock: vStock, plan: vPlan, products: vProducts })[tab]();
 }
 
 /* ========= views ========= */
 function stockCard(t, pr){
   var need = pr.need7[t.type] || 0, cov = need <= 0 ? 100 : Math.max(0, Math.min(100, t.onHand / need * 100));
   var cls = t.onHand < 0 ? 'bad' : (need > 0 && t.onHand < need ? (pr.short[t.type] ? 'bad' : 'warn') : '');
-  var msg = need <= 0 ? 'Nothing planned in the next 7 days' : (t.onHand >= need ? 'Covers next 7 days (' + kg(need) + ' kg planned)' : 'Short by ' + kg(need - t.onHand) + ' kg for next 7 days');
+  if (t.type === 'Kisaan') { cls = ''; cov = 100; }
+  var msg = t.type === 'Kisaan' ? 'Made in-house from malai · not forecast' : need <= 0 ? 'Nothing planned in the next 7 days' : (t.onHand >= need ? 'Covers next 7 days (' + kg(need) + ' kg planned)' : 'Short by ' + kg(need - t.onHand) + ' kg for next 7 days');
   return '<div class="card stk ' + (t.onHand < 0 ? 'neg' : '') + '"><div class="top"><div class="name"><span class="swatch ' + (typeIdx(t.type) ? 'b' : '') + '"></span>' + esc(t.type) + '</div>' + (cls === 'bad' ? '<span class="tag bad">Low</span>' : cls === 'warn' ? '<span class="tag warn">Watch</span>' : '<span class="tag ok">OK</span>') + '</div>' +
     '<div class="big">' + kg(t.onHand) + '<small>kg</small></div><div class="meter ' + cls + '"><i style="width:' + cov + '%"></i></div>' +
     '<div class="foot"><span>' + msg + '</span></div><div class="foot" style="margin-top:6px"><span>In ' + kg(t.inKg) + ' kg</span><span>Used ' + kg(t.usedKg) + ' kg</span></div></div>';
+}
+function batchLine(p){
+  var b = [];
+  if (p.batchNo) b.push('Batch #' + esc(p.batchNo));
+  if (p.useBy) b.push('Use by ' + dShort(p.useBy));
+  if (p.qtyProd !== '' && p.qtyProd != null) b.push(kg(p.qtyProd) + ' kg made');
+  if (p.samples !== '' && p.samples != null) b.push(p.samples + ' sample' + (+p.samples === 1 ? '' : 's'));
+  return b.join(' · ');
 }
 function planItem(p, pr){
   var d = pd(p.date), sh = pr.dayShort[p.date];
   var meta = p.status === 'No ghee' ? '' : '<div class="crew">' + avatar(p.operator || '?') + '<span>' + esc(p.operator || '—') + ' + ' + esc(p.assistant || '—') + '</span></div>';
   return '<div class="item ' + (p.date === S.today ? 'today' : '') + '" data-a="plan" data-id="' + p.id + '"><div class="dbox"><span>' + d.toLocaleDateString('en-AU',{weekday:'short'}) + '</span><b>' + d.getDate() + '</b><span>' + d.toLocaleDateString('en-AU',{month:'short'}) + '</span></div>' +
-    '<div class="mid"><div class="t">' + planLine(p) + '</div><div class="s">' + (p.status === 'No ghee' ? (p.fillOf ? '' : 'Rest day') : kg(p.kgACM + p.kgSK) + ' kg butter') + (p.fillOf ? (p.status === 'No ghee' ? '' : ' · ') + 'Fill ' + (p.fillSize ? esc(p.fillSize) + ' ' : '') + 'from ' + dLong(p.fillOf) : '') + '</div>' + (p.notes ? '<div style="margin-top:4px;font-style:italic;color:#f3c969">Notes: ' + esc(p.notes) + '</div>' : '') + (meta ? '<div style="margin-top:6px">' + meta + '</div>' : '') + '</div>' +
+    '<div class="mid"><div class="t">' + planLine(p) + '</div><div class="s">' + (p.status === 'No ghee' ? (p.fillOf ? '' : 'Rest day') : kg(p.kgACM + p.kgSK) + ' kg butter') + (p.fillOf ? (p.status === 'No ghee' ? '' : ' · ') + 'Fill ' + (p.fillSize ? esc(p.fillSize) + ' ' : '') + 'from ' + dLong(p.fillOf) : '') + '</div>' + (p.notes ? '<div style="margin-top:4px;font-style:italic;color:#f3c969">Notes: ' + esc(p.notes) + '</div>' : '') + (batchLine(p) ? '<div style="margin-top:4px;font-size:13px;color:var(--ink2)">' + batchLine(p) + '</div>' : '') + (meta ? '<div style="margin-top:6px">' + meta + '</div>' : '') + '</div>' +
     '<div class="end">' + stTag(p.status) + (sh ? '<span class="tag bad">' + ic('warn', 12) + 'Short</span>' : '') + '</div></div>';
+}
+function vProducts(){
+  var P = (S.products || []), tb = 0, tk = 0, ts = 0, byDay = {};
+  P.forEach(function(x){ tb += x.batches; tk += x.qtyProd; ts += x.samples; (byDay[x.date] = byDay[x.date] || []).push(x); });
+  var days = Object.keys(byDay).sort(), run = 0;
+  var rows = days.map(function(d){
+    var g = byDay[d], k = 0, b = 0, sm = 0, bn = [], ub = [], fs = [];
+    g.forEach(function(x){ k += x.qtyProd; b += x.batches; sm += x.samples; if (x.batchNo) bn.push(x.batchNo); if (x.useBy) ub.push(x.useBy); if (x.fillSize) fs.push(x.fillSize); });
+    run += k;
+    return { d: d, k: k, b: b, sm: sm, bn: bn, ub: ub, fs: fs, run: run };
+  }).reverse();
+  var kpi = function(l, v){ return '<div class="card kpi"><div class="l">' + l + '</div><div class="v">' + v + '</div></div>'; };
+  var h = '<div class="kpis" style="margin-top:0">' + kpi('Days Produced', days.length) + kpi('Batches Made', tb) + kpi('Ghee Produced', kg(tk) + '<small>kg</small>') + kpi('Samples Kept', ts) + '</div>';
+  h += '<div class="sec"><h2>Day by Day</h2><span class="muted small">Newest first</span></div>';
+  if (!rows.length) return h + '<div class="card empty">No production recorded yet. Mark a plan Done to see it here.</div>';
+  h += '<div class="card" style="padding:0;overflow:auto"><table class="ptab"><thead><tr><th>Date</th><th>Batches</th><th>Batch No.</th><th>Use By</th><th>Made (kg)</th><th>Samples</th><th>Fill Sizes</th><th>Running Total (kg)</th></tr></thead><tbody>';
+  rows.forEach(function(r){
+    h += '<tr><td><b>' + dLong(r.d) + '</b></td><td>' + r.b + '</td><td>' + (r.bn.length ? esc(r.bn.join(', ')) : '—') + '</td><td>' + (r.ub.length ? esc(r.ub.map(dShort).join(', ')) : '—') + '</td><td>' + kg(r.k) + '</td><td>' + r.sm + '</td><td>' + (r.fs.length ? esc(r.fs.join(', ')) : '—') + '</td><td><b>' + kg(r.run) + '</b></td></tr>';
+  });
+  return h + '</tbody></table></div>';
 }
 function weekStrip(pr){
   var m = monday(S.today), h = '<div class="wk">';
@@ -609,12 +665,12 @@ function vStock(){
   var lots = S.receipts.filter(function(r){ return r.kgReceived !== '' && r.batchNos; }).slice(0, 10);
   h += '<div class="cols" style="margin-top:4px"><div><div class="sec"><h2>Recent Lots &amp; Batch Numbers</h2></div>';
   h += lots.length ? '<div class="list">' + lots.map(function(r){ return '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(r.supplier) + ' · ' + kg(r.kgReceived) + ' kg</b><span class="muted small">' + dShort(r.deliveryDate) + ' · PO ' + esc(r.po) + '</span></div><div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">' + r.batchNos.split(/[,;\n]+/).filter(function(x){ return x.trim(); }).map(function(b){ return '<span class="tag b">' + esc(b.trim()) + '</span>'; }).join('') + '</div></div>'; }).join('') + '</div>' : '<div class="card empty">No lots with batch numbers yet.</div>';
-  h += '</div><div><div class="sec"><h2>Stock Movements</h2><span class="muted small">Tap an entry to view or edit</span></div><div class="list">' + S.movements.slice(0, 30).map(moveRow).join('') + '</div></div></div>';
+  h += '</div><div><div class="sec"><h2>Stock Movements</h2><span class="muted small">Tap an entry to view or edit</span></div><div class="list mvlist">' + S.movements.slice(0, 30).map(moveRow).join('') + '</div></div></div>';
   return h;
 }
 function vPlan(){
   var pr = projection();
-  var h = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px"><button class="btn" data-a="newplan">' + ic('plus', 18) + 'Add / Plan a Day</button><button class="btn sec2" data-a="past">' + (showPast ? 'Hide Earlier Days' : 'Show Earlier Days') + '</button></div>';
+  var h = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px"><button class="btn sec2" data-a="past">' + (showPast ? 'Hide Earlier Days' : 'Show Earlier Days') + '</button></div>';
   S.types.forEach(function(t){ if (pr.short[t]) h += '<div class="alert bad" style="margin-top:10px">' + ic('warn') + '<div><b>' + esc(t) + '</b> short from ' + dLong(pr.short[t].date) + ' (about ' + kg(pr.short[t].kg) + ' kg).</div></div>'; });
   var from = showPast ? '0000' : addDays(S.today, -3), list = S.plan.filter(function(p){ return p.date >= from; });
   if (!list.length) return h + '<div class="card empty" style="margin-top:14px">No days planned yet.</div>';
@@ -760,7 +816,7 @@ function openPlan(id, date){
   var pv = function(t){ var v = p[TK[t]]; return (v === '' || v == null) ? '' : v; };
   var splitHtml = '';
   if (tl.length === 2) splitHtml = '<label class="f">Split Of Butter (Total 100%)</label><input type="range" id="p_sk" min="0" max="100" step="5" value="' + (pv(tl[0]) === '' ? 50 : pv(tl[0])) + '"><div class="hint" id="p_blt"></div>';
-  else if (tl.length > 2) splitHtml = '<label class="f">Split Of Butter (Must Total 100%)</label><div class="two">' + tl.map(function(t){ return '<div><label class="f">' + t + ' %</label><input type="number" class="p_pc" data-t="' + t + '" inputmode="numeric" min="0" max="100" step="1" value="' + (pv(t) === '' ? 0 : pv(t)) + '"></div>'; }).join('') + '</div><div class="hint" id="p_blt"></div>';
+  else if (tl.length > 2) splitHtml = '<label class="f">Split Of Butter (each % is a share of the batch)</label><div class="two">' + tl.map(function(t){ return '<div><label class="f">' + t + ' %</label><input type="number" class="p_pc" data-t="' + t + '" inputmode="numeric" min="0" max="100" step="1" value="' + (pv(t) === '' ? 0 : pv(t)) + '"></div>'; }).join('') + '</div><div class="hint" id="p_blt"></div>';
   var body = '<label class="f" style="margin-top:6px">Date</label>' + dateField('p_d', p.date, { title: 'Production Date', marks: planMarks, long: true }) + '<div class="hint bad hide" id="p_dup"></div>' +
     '<label class="f">Status</label><div class="seg">' + ['Planned', 'Done', 'No ghee'].map(function(s){ return '<label><input type="radio" name="p_s" value="' + s + '"' + (p.status === s ? ' checked' : '') + '><span>' + stLabel(s) + '</span></label>'; }).join('') + '</div>' +
     '<div id="p_run"><label class="f">Batches</label><div class="stepper"><button type="button" id="p_m" aria-label="Fewer">' + ic('minus', 20) + '</button><input type="number" id="p_b" inputmode="numeric" value="' + p.batches + '"><button type="button" id="p_p" aria-label="More">' + ic('plus', 20) + '</button></div>' +
@@ -768,11 +824,13 @@ function openPlan(id, date){
     '<div id="p_bl"' + (S.types.length > 1 ? '' : ' class="hide"') + '>' + splitHtml + '</div><div class="hint" id="p_use"></div>' +
     '<div class="two"><div><label class="f">Operator</label><select id="p_op">' + selOpts(st.staff, p.operator, '—') + '</select></div><div><label class="f">Assistant</label><select id="p_as">' + selOpts(st.staff, p.assistant, '—') + '</select></div></div></div>' +
     '<label class="f">Fill: Batch Made On</label>' + dateField('p_fo', p.fillOf || (p._new ? suggestFill(p.date) : ''), { title: 'Which Batch Is Being Filled?', long: true, empty: 'None', clear: true, marks: planMarks, start: function(){ return val('p_d'); }, onUser: function(){ auto = false; } }) +
-    '<label class="f">Fill Size</label>' + radios('p_fs', [{ v: '', l: 'None' }].concat(st.fillSizes.map(function(x){ return { v: x, l: x }; })), p.fillSize) +
+    '<label class="f">Fill Sizes (Tap Each One Used)</label><div class="pills">' + st.fillSizes.map(function(x){ return '<label class="pill"><input type="checkbox" class="p_fs" value="' + esc(x) + '"' + ((p.fillSize || '').split(/\s*,\s*/).indexOf(x) >= 0 ? ' checked' : '') + '><span>' + esc(x) + '</span></label>'; }).join('') + '</div>' +
+    '<label class="f">Batch Record</label><div class="two"><div><label class="f">Batch No.</label><input type="text" id="p_bn" value="' + esc(p.batchNo || '') + '" placeholder="e.g. 241"></div><div><label class="f">Use By</label>' + dateField('p_ub', p.useBy || '', { title: 'Use By Date', long: true, empty: 'None', clear: true }) + '</div></div>' +
+    '<div class="two"><div><label class="f">Qty Produced (kg)</label><input type="number" id="p_qp" inputmode="decimal" min="0" step="0.1" value="' + (p.qtyProd === '' || p.qtyProd == null ? '' : p.qtyProd) + '"></div><div><label class="f">Samples (Buckets)</label><input type="number" id="p_sm" inputmode="numeric" min="0" step="1" value="' + (p.samples === '' || p.samples == null ? '' : p.samples) + '"></div></div>' +
     '<label class="f">Notes</label><input type="text" id="p_nt" value="' + esc(p.notes) + '" placeholder="Optional">';
   openModal(id ? 'Edit Day' : 'Plan a Day', body,
     '<button class="btn block" id="p_save" data-busy="Saving Plan…">Save</button>' + (id && p.status === 'Planned' ? '<button class="btn okb block" id="p_done" data-busy="Updating Stock…">' + ic('check', 18) + 'Save &amp; Mark Done (Deduct Stock)</button>' : '') + (id ? '<button class="btn danger block" id="p_del" data-busy="Deleting…">' + ic('trash', 18) + 'Delete This Day</button>' : ''));
-  ['p_d', 'p_fo'].forEach(paintDF);
+  ['p_d', 'p_fo', 'p_ub'].forEach(paintDF);
   var sources = function(){ return Array.prototype.map.call(document.querySelectorAll('.p_src:checked'), function(x){ return x.value; }); };
   var pcVals = {};
   var upd = function(){
@@ -787,8 +845,8 @@ function openPlan(id, date){
       if (tl.length > 2) {
         s.forEach(function(k){ total += pc[k] || 0; });
         var ok = !both || Math.round(total) === 100;
-        $('#p_blt').textContent = both ? 'Total ' + total + '%' + (ok ? '  ·  OK' : '  ·  Must Be 100%') : '';
-        $('#p_blt').classList.toggle('bad', both && !ok);
+        $('#p_blt').textContent = both ? 'Total ' + total + '%' + (ok ? '  ·  OK' : '  ·  Not 100%: fine, the total can be more or less') : '';
+        $('#p_blt').classList.remove('bad');
       }
     }
     pcVals = pc;
@@ -803,7 +861,8 @@ function openPlan(id, date){
   $('#p_p').onclick = function(){ $('#p_b').value = (parseInt(val('p_b')) || 0) + 1; upd(); };
   onAll('#sheet input, #sheet select', upd); upd();
   var pcOf = function(t){ return pcVals[t] === undefined ? '' : pcVals[t]; };
-  var collect = function(so){ return { id: id || '', date: val('p_d'), status: so || rv('p_s'), product: 'Aussie', batches: val('p_b'), sources: sources().join(', '), skPct: pcOf('Saputo'), kiPct: pcOf('Kisaan'), acmPct: pcOf('ACM'), operator: val('p_op'), assistant: val('p_as'), fillOf: val('p_fo'), fillSize: rv('p_fs'), notes: val('p_nt') }; };
+  var fsVals = function(){ return Array.prototype.map.call(document.querySelectorAll('.p_fs:checked'), function(x){ return x.value; }).join(', '); };
+  var collect = function(so){ return { id: id || '', date: val('p_d'), status: so || rv('p_s'), product: 'Aussie', batches: val('p_b'), sources: sources().join(', '), skPct: pcOf('Saputo'), kiPct: pcOf('Kisaan'), acmPct: pcOf('ACM'), operator: val('p_op'), assistant: val('p_as'), fillOf: val('p_fo'), fillSize: fsVals(), batchNo: val('p_bn'), useBy: val('p_ub'), qtyProd: val('p_qp'), samples: val('p_sm'), notes: val('p_nt') }; };
   $('#p_save').onclick = function(){ act('api_savePlan', [collect()], this); };
   if ($('#p_done')) $('#p_done').onclick = function(){ act('api_savePlan', [collect('Done')], this); };
   if (id) $('#p_del').onclick = function(){ if (confirm('Delete this day? Any stock deducted for it will be returned.')) act('api_deletePlan', [id], this); };
