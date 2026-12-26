@@ -1,8 +1,8 @@
 // Kisaan Butter Tracker – service worker.
 // Network first (so updates to index.html show straight away); falls back to the saved copy when offline.
 // Calls to the Google Sheet (a different website) are never touched here.
-const CACHE = 'kisaan-bt-v3';
-const SHELL = ['./', 'index.html', 'config.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+const CACHE = 'kisaan-bt-v4';
+const SHELL = ['./','index.html','css/app.css','js/config.js','js/app.js','manifest.webmanifest','assets/icon-192.png','assets/icon-512.png','assets/apple-touch-icon.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {
